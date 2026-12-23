@@ -12,6 +12,8 @@ Home Assistant custom integration for the Morphy Richards Halo 1.5L Alexa Kettle
 
 Manual install: copy `custom_components/morphy_kettle` into your Home Assistant `config/custom_components/` directory and restart.
 
+On Home Assistant 2026.3 and newer, the integration ships local brand icons in `custom_components/morphy_kettle/brand/` (`icon.png`, `icon@2x.png`, `dark_icon.png`, and `dark_icon@2x.png`).
+
 ## Setup
 
 1. Go to **Settings → Devices & services → Add integration**.
