@@ -122,6 +122,7 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
         self._country = DEFAULT_COUNTRY
         self._login_data: dict[str, Any] = {}
         self._kettles: list[KettleEndpoint] = []
+        self._setup_phase = "login"
 
     async def _async_login_and_discover(
         self, country: str, email: str, password: str, otp: str
@@ -135,7 +136,9 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
                 save_path=Path(self.hass.config.path(STORAGE_DIR, DOMAIN)),
                 login_data=None,
             )
+            self._setup_phase = "login"
             login_data = await client.async_login_interactive(email, password, otp)
+            self._setup_phase = "discovery"
             kettles = await client.async_discover_kettles()
             return login_data, kettles
         finally:
@@ -174,7 +177,9 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except (CannotRetrieveData, MorphyKettleError) as err:
                 _LOGGER.warning(
-                    "Unable to retrieve kettle data from Amazon: %s", err
+                    "Unable to retrieve kettle data from Amazon during %s: %s",
+                    self._setup_phase,
+                    err,
                 )
                 errors["base"] = "cannot_retrieve_data"
             else:
@@ -268,7 +273,8 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except (CannotRetrieveData, MorphyKettleError) as err:
                 _LOGGER.warning(
-                    "Unable to retrieve kettle data from Amazon during reauthentication: %s",
+                    "Unable to retrieve kettle data from Amazon during reauthentication %s: %s",
+                    self._setup_phase,
                     err,
                 )
                 errors["base"] = "cannot_retrieve_data"

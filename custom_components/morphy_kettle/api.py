@@ -426,6 +426,8 @@ class MorphyKettleClient:
         )
 
     def _apply_country(self, api: AmazonEchoApi) -> None:
+        # country_specific_data() strips the "https://www.amazon." prefix, so
+        # the argument must be the retail site URL, e.g. https://www.amazon.co.uk.
         api._session_state_data.country_specific_data(
             amazon_site_for_country(self._country)
         )
@@ -438,6 +440,11 @@ class MorphyKettleClient:
     ) -> AmazonEchoApi:
         # Fresh interactive login MUST pass login_data=None. A partial dict
         # missing device_info raises KeyError in AmazonLogin._serial_number().
+        # Do not call country_specific_data() before interactive login:
+        # aioamazondevices starts OAuth at DEFAULT_SITE (amazon.com) and then
+        # detects the account domain. Forcing amazon.co.uk first makes
+        # GET /ap/signin return HTTP 404, which surfaces as
+        # CannotRetrieveData("Request failed: Not Found").
         api = AmazonEchoApi(
             client_session=self._session,
             login_email=email,
@@ -445,7 +452,7 @@ class MorphyKettleClient:
             save_data=self._save_config(),
             login_data=login_data,
         )
-        if login_data is None:
+        if login_data is not None and not login_data.get("site"):
             self._apply_country(api)
         return api
 
