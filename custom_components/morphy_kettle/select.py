@@ -67,12 +67,9 @@ class MorphyPresetSelect(MorphyKettleEntity, SelectEntity):
         if mode is None:
             raise HomeAssistantError(f"Unknown temperature preset: {option}")
         try:
-            await self.coordinator.client.async_set_mode(
-                self._endpoint.endpoint_id, INSTANCE_PRESET, mode
-            )
+            await self.coordinator.async_set_mode(INSTANCE_PRESET, mode)
         except MorphyKettleError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_after_control()
 
 
 class MorphyLightControlSelect(MorphyKettleEntity, SelectEntity):
@@ -104,12 +101,9 @@ class MorphyLightControlSelect(MorphyKettleEntity, SelectEntity):
         if mode is None:
             raise HomeAssistantError(f"Unknown light control option: {option}")
         try:
-            await self.coordinator.client.async_set_mode(
-                self._endpoint.endpoint_id, INSTANCE_LIGHT_CONTROL, mode
-            )
+            await self.coordinator.async_set_mode(INSTANCE_LIGHT_CONTROL, mode)
         except MorphyKettleError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_after_control()
 
 
 class MorphyTemperatureUnitSelect(MorphyKettleEntity, SelectEntity):
@@ -142,9 +136,6 @@ class MorphyTemperatureUnitSelect(MorphyKettleEntity, SelectEntity):
         if mode is None:
             raise HomeAssistantError(f"Unknown temperature unit: {option}")
         try:
-            await self.coordinator.client.async_set_mode(
-                self._endpoint.endpoint_id, INSTANCE_TEMPERATURE_UNIT, mode
-            )
+            await self.coordinator.async_set_mode(INSTANCE_TEMPERATURE_UNIT, mode)
         except MorphyKettleError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_after_control()

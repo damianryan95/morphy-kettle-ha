@@ -33,6 +33,8 @@ async def async_setup_entry(
 ) -> bool:
     """Set up Morphy Richards Alexa Kettle from a config entry."""
     endpoint = KettleEndpoint.from_dict(entry.data[CONF_ENDPOINT])
+    # Dedicated CookieJar session. With auto_cleanup=True (the default),
+    # Home Assistant detaches it on config-entry unload and HA shutdown.
     session = async_create_clientsession(hass)
     client = MorphyKettleClient(
         session=session,
@@ -57,19 +59,29 @@ async def async_setup_entry(
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
 
 
-async def _async_reload_entry(
+async def _async_entry_updated(
     hass: HomeAssistant, entry: MorphyKettleConfigEntry
 ) -> None:
-    """Reload the entry when options change."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Apply option changes without unloading platforms.
+
+    Persisting refreshed Amazon login_data updates entry.data and must not
+    reload the config entry. Scan-interval option changes are applied to the
+    live coordinator.
+    """
+    coordinator = entry.runtime_data
+    coordinator.async_apply_options()
 
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: MorphyKettleConfigEntry
 ) -> bool:
-    """Unload a config entry."""
+    """Unload a config entry.
+
+    The dedicated Amazon ClientSession is detached by Home Assistant because
+    async_create_clientsession() was called during config-entry setup.
+    """
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

@@ -65,6 +65,7 @@ async def test_stored_login_uses_saved_session(tmp_path: Path) -> None:
         client = _client(tmp_path, SYNTHETIC_LOGIN_DATA)
         await client.async_login_stored()
 
+    assert client.is_authenticated
     assert api_cls.call_args.kwargs["login_data"]["device_info"]["device_serial_number"] == (
         "SYNTHETICSERIAL"
     )

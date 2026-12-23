@@ -109,16 +109,11 @@ class MorphyKettleSwitch(MorphyKettleEntity, SwitchEntity):
     async def _async_set_state(self, turn_on: bool) -> None:
         try:
             if self.entity_description.is_power:
-                await self.coordinator.client.async_set_power(
-                    self._endpoint.endpoint_id, turn_on
-                )
+                await self.coordinator.async_set_power(turn_on)
             else:
                 instance = self.entity_description.instance
                 if instance is None:
                     raise HomeAssistantError("Toggle instance is missing")
-                await self.coordinator.client.async_set_toggle(
-                    self._endpoint.endpoint_id, instance, turn_on
-                )
+                await self.coordinator.async_set_toggle(instance, turn_on)
         except MorphyKettleError as err:
             raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_after_control()
