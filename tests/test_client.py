@@ -44,9 +44,11 @@ async def test_interactive_login_passes_login_data_none(tmp_path: Path) -> None:
 
     kwargs = api_cls.call_args.kwargs
     assert kwargs["login_data"] is None
+    assert kwargs["save_data"].callback is None
     api._session_state_data.country_specific_data.assert_called_once_with(
         "https://www.amazon.co.uk"
     )
+    api.login.login_mode_interactive.assert_awaited_once_with("123456")
     assert result["device_info"]["device_serial_number"] == "SYNTHETICSERIAL"
     assert "secret-password" not in str(result)
     assert "123456" not in str(result)
@@ -68,6 +70,7 @@ async def test_stored_login_uses_saved_session(tmp_path: Path) -> None:
     assert api_cls.call_args.kwargs["login_data"]["device_info"]["device_serial_number"] == (
         "SYNTHETICSERIAL"
     )
+    assert api_cls.call_args.kwargs["save_data"].callback is None
     api.login.login_mode_stored_data.assert_awaited_once()
 
 
@@ -76,6 +79,19 @@ async def test_stored_login_without_session_raises(tmp_path: Path) -> None:
     client = _client(tmp_path)
     with pytest.raises(CannotAuthenticate):
         await client.async_login_stored()
+
+
+def test_save_config_does_not_create_directories_or_dump_files(tmp_path: Path) -> None:
+    save_path = tmp_path / "amazon-debug"
+    client = MorphyKettleClient(
+        session=MagicMock(),
+        country="GB",
+        save_path=save_path,
+    )
+    save_data = client._save_config()
+    assert save_data.callback is None
+    assert save_data.path == save_path
+    assert not save_path.exists()
 
 
 @pytest.mark.asyncio

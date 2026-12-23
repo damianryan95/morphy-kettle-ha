@@ -6,8 +6,9 @@ do not require Home Assistant.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from tests.fixtures import (
@@ -20,7 +21,13 @@ from tests.fixtures import (
 pytest.importorskip("homeassistant")
 pytest.importorskip("pytest_homeassistant_custom_component")
 
-from custom_components.morphy_kettle.api import CannotAuthenticate
+from custom_components.morphy_kettle.api import (
+    CannotAuthenticate,
+    CannotConnect,
+    CannotRegisterDevice,
+    CannotRetrieveData,
+    MorphyKettleError,
+)
 from custom_components.morphy_kettle.const import (
     CONF_COUNTRY,
     CONF_ENDPOINT,
@@ -96,7 +103,7 @@ async def test_user_flow_creates_entry_without_secrets(
 
 
 async def test_user_flow_invalid_auth(
-    hass: HomeAssistant, enable_custom_integrations: Any
+    hass: HomeAssistant, enable_custom_integrations: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Invalid Amazon credentials stay on the form."""
     with patch(
@@ -112,6 +119,87 @@ async def test_user_flow_invalid_auth(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "invalid_auth"
+    assert "Amazon sign-in failed during kettle setup: bad otp" in caplog.text
+    assert "secret-password" not in caplog.text
+    assert "123456" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "error_key", "log_fragment"),
+    [
+        (CannotRegisterDevice("register failed"), "invalid_auth", "register failed"),
+        (CannotConnect("offline"), "cannot_connect", "offline"),
+        (
+            CannotRetrieveData("discovery failed"),
+            "cannot_retrieve_data",
+            "discovery failed",
+        ),
+        (MorphyKettleError("graphql failed"), "cannot_retrieve_data", "graphql failed"),
+    ],
+)
+async def test_user_flow_logs_underlying_errors(
+    hass: HomeAssistant,
+    enable_custom_integrations: Any,
+    caplog: pytest.LogCaptureFixture,
+    side_effect: Exception,
+    error_key: str,
+    log_fragment: str,
+) -> None:
+    """Config flow warnings include the Amazon error and omit secrets."""
+    caplog.set_level(logging.WARNING)
+    with patch(
+        "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_login_interactive",
+        AsyncMock(side_effect=side_effect),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == error_key
+    assert log_fragment in caplog.text
+    assert "secret-password" not in caplog.text
+    assert "123456" not in caplog.text
+
+
+async def test_user_flow_uses_dedicated_clientsession(
+    hass: HomeAssistant, enable_custom_integrations: Any
+) -> None:
+    """Login and discovery use a dedicated session that is detached afterwards."""
+    session = MagicMock()
+    with (
+        patch(
+            "custom_components.morphy_kettle.config_flow.async_create_clientsession",
+            return_value=session,
+        ) as create_session,
+        patch(
+            "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_login_interactive",
+            AsyncMock(return_value=SYNTHETIC_LOGIN_DATA),
+        ),
+        patch(
+            "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_discover_kettles",
+            AsyncMock(return_value=[_kettle()]),
+        ),
+        patch(
+            "custom_components.morphy_kettle.async_setup_entry",
+            AsyncMock(return_value=True),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    create_session.assert_called_once()
+    assert create_session.call_args.args[0] is hass
+    assert create_session.call_args.kwargs.get("auto_cleanup") is False
+    session.detach.assert_called_once()
 
 
 async def test_user_flow_selects_from_multiple_kettles(
@@ -198,6 +286,49 @@ async def test_reauth_updates_login_data_without_secrets(
     assert entry.data[CONF_LOGIN_DATA] == SYNTHETIC_LOGIN_DATA
     assert CONF_PASSWORD not in entry.data
     assert CONF_OTP not in entry.data
+
+
+async def test_reauth_logs_underlying_errors(
+    hass: HomeAssistant,
+    enable_custom_integrations: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reauth warnings include the Amazon error and omit secrets."""
+    caplog.set_level(logging.WARNING)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ENDPOINT_ID,
+        data={
+            CONF_COUNTRY: "GB",
+            CONF_LOGIN_DATA: {"access_token": "old"},
+            CONF_ENDPOINT: _kettle().as_dict(),
+        },
+    )
+    entry.add_to_hass(hass)
+
+    with patch(
+        "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_login_interactive",
+        AsyncMock(side_effect=CannotRetrieveData("session cookies missing")),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+            data=entry.data,
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_USERNAME: "user@example.com",
+                CONF_PASSWORD: "secret-password",
+                CONF_OTP: "123456",
+            },
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "cannot_retrieve_data"
+    assert "session cookies missing" in caplog.text
+    assert "secret-password" not in caplog.text
+    assert "123456" not in caplog.text
 
 
 async def test_options_flow_sets_scan_interval(
