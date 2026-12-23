@@ -1,0 +1,13 @@
+{
+  "domain": "morphy_kettle",
+  "name": "Morphy Richards Alexa Kettle",
+  "codeowners": ["@damianryan95"],
+  "config_flow": true,
+  "documentation": "https://github.com/damianryan95/morphy-kettle-ha",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/damianryan95/morphy-kettle-ha",
+  "loggers": ["aioamazondevices"],
+  "requirements": ["aioamazondevices>=18.4.1"],
+  "version": "0.1.0"
+}
