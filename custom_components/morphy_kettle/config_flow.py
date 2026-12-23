@@ -38,6 +38,7 @@ from .api import (
     MorphyKettleError,
 )
 from .const import (
+    CONF_BOIL_SCAN_INTERVAL,
     CONF_COUNTRY,
     CONF_ENDPOINT,
     CONF_LOGIN_DATA,
@@ -46,8 +47,11 @@ from .const import (
     COUNTRY_DOMAINS,
     DEFAULT_COUNTRY,
     DOMAIN,
+    MAX_BOIL_SCAN_INTERVAL,
     MAX_SCAN_INTERVAL,
+    MIN_BOIL_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    configured_boil_scan_interval,
     configured_scan_interval,
 )
 from .coordinator import MorphyKettleConfigEntry
@@ -316,15 +320,21 @@ class MorphyKettleOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Configure the idle polling interval."""
+        """Configure the idle and boil polling intervals."""
         if user_input is not None:
             interval = configured_scan_interval(user_input)
+            boil_interval = configured_boil_scan_interval(user_input)
             return self.async_create_entry(
                 title="",
-                data={CONF_SCAN_INTERVAL: interval},
+                data={
+                    CONF_SCAN_INTERVAL: interval,
+                    CONF_BOIL_SCAN_INTERVAL: boil_interval,
+                },
             )
 
-        current = configured_scan_interval(dict(self.config_entry.options))
+        options = dict(self.config_entry.options)
+        current = configured_scan_interval(options)
+        current_boil = configured_boil_scan_interval(options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -337,7 +347,18 @@ class MorphyKettleOptionsFlow(OptionsFlow):
                             mode=NumberSelectorMode.BOX,
                             unit_of_measurement="s",
                         )
-                    )
+                    ),
+                    vol.Required(
+                        CONF_BOIL_SCAN_INTERVAL, default=current_boil
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=MIN_BOIL_SCAN_INTERVAL,
+                            max=MAX_BOIL_SCAN_INTERVAL,
+                            step=1,
+                            mode=NumberSelectorMode.BOX,
+                            unit_of_measurement="s",
+                        )
+                    ),
                 }
             ),
         )

@@ -20,8 +20,9 @@ from .api import MorphyKettleClient, MorphyKettleError
 from .const import (
     CONF_LOGIN_DATA,
     DOMAIN,
+    configured_boil_scan_interval,
     configured_scan_interval,
-    polling_interval_for_status,
+    polling_interval_for_state,
 )
 from .models import KettleState
 
@@ -68,7 +69,7 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
         )
 
     def async_apply_options(self) -> None:
-        """Apply idle scan-interval option changes without reloading."""
+        """Apply idle and boil scan-interval option changes without reloading."""
         options = dict(self.config_entry.options)
         if options == self._last_options:
             return
@@ -80,8 +81,12 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
         self.update_interval = timedelta(seconds=idle)
 
     def _apply_poll_interval(self, state: KettleState) -> None:
-        idle = configured_scan_interval(dict(self.config_entry.options))
-        seconds = polling_interval_for_status(state.status, idle)
+        options = dict(self.config_entry.options)
+        idle = configured_scan_interval(options)
+        boil = configured_boil_scan_interval(options)
+        seconds = polling_interval_for_state(
+            state.status, state.power_on, idle, boil
+        )
         self.update_interval = timedelta(seconds=seconds)
 
     async def _async_ensure_authenticated(self) -> None:
@@ -150,4 +155,6 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
     async def async_after_control(self) -> None:
         """Persist session data and refresh immediately after a mutation."""
         self.persist_login_data()
-        await self.async_request_refresh()
+        # async_refresh skips the 10 s request-refresh cooldown so Boil on/off
+        # applies the new poll interval as soon as the control call returns.
+        await self.async_refresh()
