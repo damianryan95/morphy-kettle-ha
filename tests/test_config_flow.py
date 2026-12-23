@@ -29,6 +29,7 @@ from custom_components.morphy_kettle.api import (
     MorphyKettleError,
 )
 from custom_components.morphy_kettle.const import (
+    CONF_BOIL_SCAN_INTERVAL,
     CONF_COUNTRY,
     CONF_ENDPOINT,
     CONF_LOGIN_DATA,
@@ -377,14 +378,16 @@ async def test_options_flow_sets_scan_interval(
             CONF_LOGIN_DATA: SYNTHETIC_LOGIN_DATA,
             CONF_ENDPOINT: _kettle().as_dict(),
         },
-        options={CONF_SCAN_INTERVAL: 60},
+        options={CONF_SCAN_INTERVAL: 60, CONF_BOIL_SCAN_INTERVAL: 5},
     )
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 90}
+        result["flow_id"],
+        {CONF_SCAN_INTERVAL: 90, CONF_BOIL_SCAN_INTERVAL: 8},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_SCAN_INTERVAL] == 90
+    assert result["data"][CONF_BOIL_SCAN_INTERVAL] == 8

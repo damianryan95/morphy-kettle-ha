@@ -42,7 +42,7 @@ If Amazon later rejects the stored session, Home Assistant starts a reauthentica
 | `sensor` | Descale Countdown | `range` instance `17` | Diagnostic, unit `boils` |
 | `binary_sensor` | Connectivity | `connectivity` | Diagnostic |
 
-Idle polling defaults to 60 seconds and can be changed from 15 to 300 seconds in the integration options. While Status is **Heating** or **Keeping Warm**, polling automatically switches to 10 seconds. Every control action requests an immediate refresh.
+Idle polling defaults to 60 seconds and can be changed from 15 to 300 seconds in the integration options. While Boil is on or Status is **Heating**, polling automatically switches to the boil interval, which defaults to 5 seconds and can be changed from 3 to 30 seconds. While Status is **Keeping Warm**, polling switches to 15 seconds. Every control action requests an immediate refresh.
 
 ## Security
 

@@ -11,12 +11,16 @@ CONF_COUNTRY: Final = "country"
 CONF_ENDPOINT: Final = "endpoint"
 CONF_OTP: Final = "otp"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_BOIL_SCAN_INTERVAL: Final = "boil_scan_interval"
 
 DEFAULT_COUNTRY: Final = "GB"
 DEFAULT_SCAN_INTERVAL: Final = 60
 MIN_SCAN_INTERVAL: Final = 15
 MAX_SCAN_INTERVAL: Final = 300
-ACTIVE_SCAN_INTERVAL: Final = 10
+ACTIVE_SCAN_INTERVAL: Final = 15
+DEFAULT_BOIL_SCAN_INTERVAL: Final = 5
+MIN_BOIL_SCAN_INTERVAL: Final = 3
+MAX_BOIL_SCAN_INTERVAL: Final = 30
 
 MANUFACTURER_MORPHY: Final = "Morphy Richards"
 CATEGORY_KETTLE: Final = "KETTLE"
@@ -135,25 +139,61 @@ TEMPERATURE_UNIT_LABELS: Final[dict[str, str]] = {
     UNIT_CELSIUS_VALUE: "Celsius",
 }
 
-ACTIVE_STATUSES: Final[frozenset[str]] = frozenset(
-    {STATUS_HEATING, STATUS_KEEPING_WARM}
-)
+
+def _configured_interval(
+    options: dict[str, object] | None,
+    key: str,
+    default: int,
+    minimum: int,
+    maximum: int,
+) -> int:
+    """Return a clamped polling interval from config-entry options."""
+    raw = (options or {}).get(key, default)
+    if isinstance(raw, bool) or not isinstance(raw, int | float | str):
+        return default
+    try:
+        interval = int(raw)
+    except (TypeError, ValueError):
+        interval = default
+    return max(minimum, min(maximum, interval))
 
 
 def configured_scan_interval(options: dict[str, object] | None) -> int:
     """Return the configured idle polling interval in seconds."""
-    raw = (options or {}).get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-    if isinstance(raw, bool) or not isinstance(raw, int | float | str):
-        return DEFAULT_SCAN_INTERVAL
-    try:
-        interval = int(raw)
-    except (TypeError, ValueError):
-        interval = DEFAULT_SCAN_INTERVAL
-    return max(MIN_SCAN_INTERVAL, min(MAX_SCAN_INTERVAL, interval))
+    return _configured_interval(
+        options,
+        CONF_SCAN_INTERVAL,
+        DEFAULT_SCAN_INTERVAL,
+        MIN_SCAN_INTERVAL,
+        MAX_SCAN_INTERVAL,
+    )
+
+
+def configured_boil_scan_interval(options: dict[str, object] | None) -> int:
+    """Return the configured boil polling interval in seconds."""
+    return _configured_interval(
+        options,
+        CONF_BOIL_SCAN_INTERVAL,
+        DEFAULT_BOIL_SCAN_INTERVAL,
+        MIN_BOIL_SCAN_INTERVAL,
+        MAX_BOIL_SCAN_INTERVAL,
+    )
+
+
+def polling_interval_for_state(
+    status: str | None,
+    power_on: bool | None,
+    idle_interval: int,
+    boil_interval: int = DEFAULT_BOIL_SCAN_INTERVAL,
+) -> int:
+    """Return the boil interval while boiling, 15 s while keeping warm, otherwise idle."""
+    if power_on is True or status == STATUS_HEATING:
+        return boil_interval
+    if status == STATUS_KEEPING_WARM:
+        return ACTIVE_SCAN_INTERVAL
+    return idle_interval
 
 
 def polling_interval_for_status(status: str | None, idle_interval: int) -> int:
-    """Return 10 s while heating or keeping warm, otherwise the idle interval."""
-    if status in ACTIVE_STATUSES:
-        return ACTIVE_SCAN_INTERVAL
-    return idle_interval
+    """Return the polling interval for a kettle status."""
+    return polling_interval_for_state(status, None, idle_interval)
