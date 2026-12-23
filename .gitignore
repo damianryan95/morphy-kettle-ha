@@ -1,0 +1,21 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets and probe output
+login-data*.json
+kettle_dump.json
+mutation_test.json
+out/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

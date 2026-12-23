@@ -1,0 +1,122 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Amazon account",
+        "description": "Sign in with the Amazon account that owns the Morphy Richards Halo Alexa Kettle. The password and one-time code are used only to create a session and are never stored.",
+        "data": {
+          "country": "Amazon country",
+          "username": "Amazon email",
+          "password": "Amazon password",
+          "otp": "Authenticator app code"
+        },
+        "data_description": {
+          "country": "The Amazon marketplace country for this account.",
+          "username": "The email address of your Amazon account.",
+          "password": "Used only for this sign-in. It is not saved in Home Assistant.",
+          "otp": "The 6-digit code from your authenticator app. It is not saved."
+        }
+      },
+      "select_kettle": {
+        "title": "Select kettle",
+        "description": "More than one Morphy Richards or kettle endpoint was found. Choose the Halo kettle to add.",
+        "data": {
+          "endpoint": "Kettle"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate Amazon",
+        "description": "The stored Amazon session has expired. Sign in again. The password and one-time code are not stored.",
+        "data": {
+          "username": "Amazon email",
+          "password": "Amazon password",
+          "otp": "Authenticator app code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to Amazon.",
+      "cannot_retrieve_data": "Unable to retrieve kettle data from Amazon.",
+      "invalid_auth": "Amazon sign-in failed. Check the email, password, and authenticator code.",
+      "no_kettles": "No Morphy Richards or kettle endpoints were found on this Amazon account.",
+      "kettle_missing": "The configured kettle was not found on this Amazon account."
+    },
+    "abort": {
+      "already_configured": "This kettle is already configured.",
+      "reauth_successful": "Amazon authentication was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kettle polling",
+        "description": "Idle polling defaults to 60 seconds. While the kettle is heating or keeping warm, polling automatically switches to 10 seconds.",
+        "data": {
+          "scan_interval": "Idle polling interval"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "boil": {
+        "name": "Boil"
+      },
+      "keep_warm": {
+        "name": "Keep Warm"
+      },
+      "morphy": {
+        "name": "Morphy"
+      },
+      "descale_reset": {
+        "name": "Descale Reset"
+      }
+    },
+    "select": {
+      "target_temperature": {
+        "name": "Target Temperature"
+      },
+      "light_control": {
+        "name": "Light Control"
+      },
+      "temperature_unit": {
+        "name": "Temperature Unit"
+      }
+    },
+    "sensor": {
+      "water_temperature": {
+        "name": "Water Temperature"
+      },
+      "water_level": {
+        "name": "Water Level",
+        "state": {
+          "max": "Max",
+          "6_of_6": "6 of 6",
+          "5_of_6": "5 of 6",
+          "4_of_6": "4 of 6",
+          "3_of_6": "3 of 6",
+          "2_of_6": "2 of 6",
+          "1_of_6": "1 of 6",
+          "min": "Min"
+        }
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "off": "Off",
+          "heating": "Heating",
+          "keeping_warm": "Keeping Warm",
+          "low_on_water": "Low on Water"
+        }
+      },
+      "descale_countdown": {
+        "name": "Descale Countdown"
+      }
+    },
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    }
+  }
+}
