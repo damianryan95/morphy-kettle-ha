@@ -130,9 +130,9 @@ async def test_user_flow_invalid_auth(
         (CannotRegisterDevice("register failed"), "invalid_auth", "register failed"),
         (CannotConnect("offline"), "cannot_connect", "offline"),
         (
-            CannotRetrieveData("discovery failed"),
+            CannotRetrieveData("Request failed: Not Found"),
             "cannot_retrieve_data",
-            "discovery failed",
+            "during login: Request failed: Not Found",
         ),
         (MorphyKettleError("graphql failed"), "cannot_retrieve_data", "graphql failed"),
     ],
@@ -163,6 +163,39 @@ async def test_user_flow_logs_underlying_errors(
     assert log_fragment in caplog.text
     assert "secret-password" not in caplog.text
     assert "123456" not in caplog.text
+    assert "user@example.com" not in caplog.text
+
+
+async def test_user_flow_logs_discovery_phase(
+    hass: HomeAssistant,
+    enable_custom_integrations: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Discovery failures name the discovery phase and omit secrets."""
+    caplog.set_level(logging.WARNING)
+    with (
+        patch(
+            "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_login_interactive",
+            AsyncMock(return_value=SYNTHETIC_LOGIN_DATA),
+        ),
+        patch(
+            "custom_components.morphy_kettle.config_flow.MorphyKettleClient.async_discover_kettles",
+            AsyncMock(side_effect=CannotRetrieveData("Request failed: Not Found")),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "cannot_retrieve_data"
+    assert "during discovery: Request failed: Not Found" in caplog.text
+    assert "secret-password" not in caplog.text
+    assert "123456" not in caplog.text
+    assert "user@example.com" not in caplog.text
 
 
 async def test_user_flow_uses_dedicated_clientsession(
@@ -327,6 +360,7 @@ async def test_reauth_logs_underlying_errors(
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "cannot_retrieve_data"
     assert "session cookies missing" in caplog.text
+    assert "reauthentication login" in caplog.text
     assert "secret-password" not in caplog.text
     assert "123456" not in caplog.text
 

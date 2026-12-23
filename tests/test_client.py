@@ -45,9 +45,7 @@ async def test_interactive_login_passes_login_data_none(tmp_path: Path) -> None:
     kwargs = api_cls.call_args.kwargs
     assert kwargs["login_data"] is None
     assert kwargs["save_data"].callback is None
-    api._session_state_data.country_specific_data.assert_called_once_with(
-        "https://www.amazon.co.uk"
-    )
+    api._session_state_data.country_specific_data.assert_not_called()
     api.login.login_mode_interactive.assert_awaited_once_with("123456")
     assert result["device_info"]["device_serial_number"] == "SYNTHETICSERIAL"
     assert "secret-password" not in str(result)
@@ -72,6 +70,7 @@ async def test_stored_login_uses_saved_session(tmp_path: Path) -> None:
     )
     assert api_cls.call_args.kwargs["save_data"].callback is None
     api.login.login_mode_stored_data.assert_awaited_once()
+    api._session_state_data.country_specific_data.assert_not_called()
 
 
 @pytest.mark.asyncio
