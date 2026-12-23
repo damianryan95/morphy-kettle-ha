@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -51,6 +52,8 @@ from .const import (
 )
 from .coordinator import MorphyKettleConfigEntry
 from .models import KettleEndpoint
+
+_LOGGER = logging.getLogger(__name__)
 
 COUNTRY_OPTIONS = [
     {"value": code, "label": f"{code} (amazon.{domain})"}
@@ -123,15 +126,20 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_login_and_discover(
         self, country: str, email: str, password: str, otp: str
     ) -> tuple[dict[str, Any], list[KettleEndpoint]]:
-        client = MorphyKettleClient(
-            session=async_get_clientsession(self.hass),
-            country=country,
-            save_path=Path(self.hass.config.path(STORAGE_DIR, DOMAIN)),
-            login_data=None,
-        )
-        login_data = await client.async_login_interactive(email, password, otp)
-        kettles = await client.async_discover_kettles()
-        return login_data, kettles
+        # Amazon login stores session cookies on this dedicated CookieJar.
+        session = async_create_clientsession(self.hass, auto_cleanup=False)
+        try:
+            client = MorphyKettleClient(
+                session=session,
+                country=country,
+                save_path=Path(self.hass.config.path(STORAGE_DIR, DOMAIN)),
+                login_data=None,
+            )
+            login_data = await client.async_login_interactive(email, password, otp)
+            kettles = await client.async_discover_kettles()
+            return login_data, kettles
+        finally:
+            session.detach()
 
     def _entry_data(
         self, country: str, login_data: dict[str, Any], kettle: KettleEndpoint
@@ -156,11 +164,18 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input[CONF_PASSWORD],
                     user_input[CONF_OTP],
                 )
-            except (CannotAuthenticate, CannotRegisterDevice):
+            except (CannotAuthenticate, CannotRegisterDevice) as err:
+                _LOGGER.warning("Amazon sign-in failed during kettle setup: %s", err)
                 errors["base"] = "invalid_auth"
-            except CannotConnect:
+            except CannotConnect as err:
+                _LOGGER.warning(
+                    "Could not connect to Amazon during kettle setup: %s", err
+                )
                 errors["base"] = "cannot_connect"
-            except (CannotRetrieveData, MorphyKettleError):
+            except (CannotRetrieveData, MorphyKettleError) as err:
+                _LOGGER.warning(
+                    "Unable to retrieve kettle data from Amazon: %s", err
+                )
                 errors["base"] = "cannot_retrieve_data"
             else:
                 if not self._kettles:
@@ -240,11 +255,22 @@ class MorphyKettleConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input[CONF_PASSWORD],
                     user_input[CONF_OTP],
                 )
-            except (CannotAuthenticate, CannotRegisterDevice):
+            except (CannotAuthenticate, CannotRegisterDevice) as err:
+                _LOGGER.warning(
+                    "Amazon sign-in failed during kettle reauthentication: %s", err
+                )
                 errors["base"] = "invalid_auth"
-            except CannotConnect:
+            except CannotConnect as err:
+                _LOGGER.warning(
+                    "Could not connect to Amazon during kettle reauthentication: %s",
+                    err,
+                )
                 errors["base"] = "cannot_connect"
-            except (CannotRetrieveData, MorphyKettleError):
+            except (CannotRetrieveData, MorphyKettleError) as err:
+                _LOGGER.warning(
+                    "Unable to retrieve kettle data from Amazon during reauthentication: %s",
+                    err,
+                )
                 errors["base"] = "cannot_retrieve_data"
             else:
                 stored_endpoint = KettleEndpoint.from_dict(

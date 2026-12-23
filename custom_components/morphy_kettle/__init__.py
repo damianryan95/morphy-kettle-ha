@@ -7,7 +7,7 @@ from pathlib import Path
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import STORAGE_DIR
 
 from .api import (
@@ -33,7 +33,7 @@ async def async_setup_entry(
 ) -> bool:
     """Set up Morphy Richards Alexa Kettle from a config entry."""
     endpoint = KettleEndpoint.from_dict(entry.data[CONF_ENDPOINT])
-    session = async_get_clientsession(hass)
+    session = async_create_clientsession(hass)
     client = MorphyKettleClient(
         session=session,
         country=str(entry.data.get(CONF_COUNTRY) or DEFAULT_COUNTRY),

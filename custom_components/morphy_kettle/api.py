@@ -420,7 +420,6 @@ class MorphyKettleClient:
         return deepcopy(self._login_data) if self._login_data else None
 
     def _save_config(self) -> AmazonSaveDataConfig:
-        self._save_path.mkdir(parents=True, exist_ok=True)
         return AmazonSaveDataConfig(
             path=self._save_path,
             callback=self._save_callback,
