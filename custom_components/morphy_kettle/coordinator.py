@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
 from aioamazondevices.exceptions import (
@@ -44,7 +45,8 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
         """Initialise the coordinator."""
         self.client = client
         self.endpoint_id = endpoint_id
-        idle = configured_scan_interval(dict(entry.options))
+        self._last_options = dict(entry.options)
+        idle = configured_scan_interval(self._last_options)
         super().__init__(
             hass,
             _LOGGER,
@@ -65,16 +67,46 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
             data={**self.config_entry.data, CONF_LOGIN_DATA: login_data},
         )
 
+    def async_apply_options(self) -> None:
+        """Apply idle scan-interval option changes without reloading."""
+        options = dict(self.config_entry.options)
+        if options == self._last_options:
+            return
+        self._last_options = options
+        if self.data is not None:
+            self._apply_poll_interval(self.data)
+            return
+        idle = configured_scan_interval(options)
+        self.update_interval = timedelta(seconds=idle)
+
     def _apply_poll_interval(self, state: KettleState) -> None:
         idle = configured_scan_interval(dict(self.config_entry.options))
         seconds = polling_interval_for_status(state.status, idle)
         self.update_interval = timedelta(seconds=seconds)
 
+    async def _async_ensure_authenticated(self) -> None:
+        """Resume the stored Amazon session when no live session exists."""
+        if self.client.is_authenticated:
+            return
+        await self.client.async_login_stored()
+
+    async def _async_with_session_retry[T](
+        self, operation: Callable[[], Awaitable[T]]
+    ) -> T:
+        """Run an Amazon call, refreshing the stored session once on auth failure."""
+        await self._async_ensure_authenticated()
+        try:
+            return await operation()
+        except CannotAuthenticate:
+            await self.client.async_login_stored()
+            return await operation()
+
     async def _async_update_data(self) -> KettleState:
         """Fetch the latest kettle state from Alexa."""
         try:
-            await self.client.async_login_stored()
-            state = await self.client.async_get_state(self.endpoint_id)
+            state = await self._async_with_session_retry(
+                lambda: self.client.async_get_state(self.endpoint_id)
+            )
         except CannotAuthenticate as err:
             raise ConfigEntryAuthFailed(
                 "Amazon authentication failed; reauthenticate the kettle"
@@ -84,6 +116,36 @@ class MorphyKettleCoordinator(DataUpdateCoordinator[KettleState]):
         self.persist_login_data()
         self._apply_poll_interval(state)
         return state
+
+    async def _async_mutate(self, operation: Callable[[], Awaitable[None]]) -> None:
+        """Send one control mutation, retrying once if the session expired."""
+        try:
+            await self._async_with_session_retry(operation)
+        except CannotAuthenticate as err:
+            raise ConfigEntryAuthFailed(
+                "Amazon authentication failed; reauthenticate the kettle"
+            ) from err
+        await self.async_after_control()
+
+    async def async_set_power(self, turn_on: bool) -> None:
+        """Turn kettle power on or off."""
+        await self._async_mutate(
+            lambda: self.client.async_set_power(self.endpoint_id, turn_on)
+        )
+
+    async def async_set_toggle(self, instance: str, turn_on: bool) -> None:
+        """Turn a kettle toggle on or off."""
+        await self._async_mutate(
+            lambda: self.client.async_set_toggle(
+                self.endpoint_id, instance, turn_on
+            )
+        )
+
+    async def async_set_mode(self, instance: str, mode: str) -> None:
+        """Set a kettle mode instance."""
+        await self._async_mutate(
+            lambda: self.client.async_set_mode(self.endpoint_id, instance, mode)
+        )
 
     async def async_after_control(self) -> None:
         """Persist session data and refresh immediately after a mutation."""

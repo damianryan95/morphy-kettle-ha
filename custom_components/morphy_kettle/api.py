@@ -411,6 +411,11 @@ class MorphyKettleClient:
         self._api: AmazonEchoApi | None = None
 
     @property
+    def is_authenticated(self) -> bool:
+        """Return True when a live Amazon API session is available."""
+        return self._api is not None
+
+    @property
     def login_data(self) -> LoginData | None:
         """Return the current stored Amazon session dict."""
         if self._api is not None:
